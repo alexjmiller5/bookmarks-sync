@@ -71,6 +71,7 @@ const ITEMS =
 export interface GithubList {
 	id: string;
 	name: string;
+	description: string | null;
 	itemIds: string[];
 }
 
@@ -80,10 +81,17 @@ export async function fetchLists(token: string): Promise<GithubList[]> {
 	let after: string | null = null;
 	do {
 		const data: {
-			viewer: { lists: Page<{ id: string; name: string; items: Page<{ id?: string }> }> };
+			viewer: {
+				lists: Page<{
+					id: string;
+					name: string;
+					description: string | null;
+					items: Page<{ id?: string }>;
+				}>;
+			};
 		} = await query(
 			token,
-			`query($after: String) { viewer { lists(first: 100, after: $after) { pageInfo { hasNextPage endCursor } nodes { id name ${ITEMS.replace('after: $after', 'after: null')} } } } }`,
+			`query($after: String) { viewer { lists(first: 100, after: $after) { pageInfo { hasNextPage endCursor } nodes { id name description ${ITEMS.replace('after: $after', 'after: null')} } } } }`,
 			after ? { after } : {}
 		);
 		for (const list of data.viewer.lists.nodes) {
@@ -99,7 +107,7 @@ export async function fetchLists(token: string): Promise<GithubList[]> {
 				);
 				items = more.node.items;
 			}
-			lists.push({ id: list.id, name: list.name, itemIds });
+			lists.push({ id: list.id, name: list.name, description: list.description, itemIds });
 		}
 		after = data.viewer.lists.pageInfo.hasNextPage ? data.viewer.lists.pageInfo.endCursor : null;
 	} while (after);
@@ -158,6 +166,7 @@ export type Mutation =
 	| { kind: 'star'; repoId: string }
 	| { kind: 'unstar'; repoId: string }
 	| { kind: 'createList'; name: string; description: string }
+	| { kind: 'updateListDescription'; listId: string; description: string }
 	| { kind: 'setLists'; repoId: string; listIds: string[] };
 
 function shape(m: Mutation): { field: string; type: string; input: unknown; select: string } {
@@ -183,6 +192,13 @@ function shape(m: Mutation): { field: string; type: string; input: unknown; sele
 				input: { name: m.name, description: m.description, isPrivate: false },
 				select: 'list { id }'
 			};
+		case 'updateListDescription':
+			return {
+				field: 'updateUserList',
+				type: 'UpdateUserListInput',
+				input: { listId: m.listId, description: m.description },
+				select: 'list { id }'
+			};
 		case 'setLists':
 			return {
 				field: 'updateUserListsForItem',
@@ -192,7 +208,8 @@ function shape(m: Mutation): { field: string; type: string; input: unknown; sele
 			};
 	}
 }
-const label = (m: Mutation) => `${m.kind} ${'repoId' in m ? m.repoId : m.name}`;
+const label = (m: Mutation) =>
+	`${m.kind} ${'repoId' in m ? m.repoId : 'listId' in m ? m.listId : m.name}`;
 
 /**
  * Run mutations in aliased batches of 25. results[i] is true (or the new
@@ -218,7 +235,11 @@ export async function mutate(token: string, ops: Mutation[]) {
 		}
 		batch.forEach((m, i) => {
 			const d = res.data?.[`m${i}`];
-			if (d) results[offset + i] = m.kind === 'createList' ? (d.list?.id ?? null) : true;
+			if (!d) return;
+			if (m.kind === 'createList') results[offset + i] = d.list?.id ?? null;
+			else if (m.kind === 'updateListDescription')
+				results[offset + i] = d.list?.id === m.listId ? true : null;
+			else results[offset + i] = true;
 		});
 		for (const e of res.errors ?? []) {
 			const i = Number(e.path?.[0]?.slice(1));

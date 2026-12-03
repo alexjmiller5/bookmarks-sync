@@ -73,7 +73,14 @@ describe('fetchLists', () => {
 					data: {
 						viewer: {
 							lists: page(
-								[{ id: 'L1', name: 'Job Search', items: page([{ id: 'R1' }, {}], 'c1') }],
+								[
+									{
+										id: 'L1',
+										name: 'Job Search',
+										description: 'Careers',
+										items: page([{ id: 'R1' }, {}], 'c1')
+									}
+								],
 								'l1'
 							)
 						}
@@ -83,14 +90,18 @@ describe('fetchLists', () => {
 			.mockResolvedValueOnce(jsonResponse({ data: { node: { items: page([{ id: 'R2' }]) } } }))
 			.mockResolvedValueOnce(
 				jsonResponse({
-					data: { viewer: { lists: page([{ id: 'L2', name: 'Empty', items: page([]) }]) } }
+					data: {
+						viewer: {
+							lists: page([{ id: 'L2', name: 'Empty', description: null, items: page([]) }])
+						}
+					}
 				})
 			);
 		vi.stubGlobal('fetch', fetchMock);
 
 		expect(await fetchLists('tok')).toEqual([
-			{ id: 'L1', name: 'Job Search', itemIds: ['R1', 'R2'] },
-			{ id: 'L2', name: 'Empty', itemIds: [] }
+			{ id: 'L1', name: 'Job Search', description: 'Careers', itemIds: ['R1', 'R2'] },
+			{ id: 'L2', name: 'Empty', description: null, itemIds: [] }
 		]);
 		expect(fetchMock.mock.calls[0][0]).toBe('https://api.github.com/graphql');
 		expect(sent(fetchMock, 1).variables).toEqual({ id: 'L1', after: 'c1' });

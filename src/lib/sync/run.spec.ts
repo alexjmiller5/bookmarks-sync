@@ -48,7 +48,7 @@ function memory(initial: Base | null) {
 function world(w: {
 	stars?: Repo[];
 	bookmarks?: Bookmark[];
-	lists?: { id: string; name: string; itemIds: string[] }[];
+	lists?: { id: string; name: string; description: string | null; itemIds: string[] }[];
 }) {
 	vi.mocked(fetchStarredRepos).mockResolvedValue(w.stars ?? []);
 	vi.mocked(fetchBookmarks).mockResolvedValue(w.bookmarks ?? []);
@@ -85,7 +85,7 @@ describe('runSync', () => {
 			{ op: 'create', repo: repo(1), tags: ['Github'], needsReview: null }
 		]);
 		expect(vi.mocked(mutate).mock.calls.map((c) => c[1])).toEqual([
-			[{ kind: 'createList', name: 'Money', description: 'Ways to earn or save money.' }],
+			[{ kind: 'createList', name: 'Money', description: 'Ways to earn or save money' }],
 			[
 				{ kind: 'star', repoId: 'R2' },
 				{ kind: 'setLists', repoId: 'R2', listIds: ['L-Money'] }
@@ -104,6 +104,38 @@ describe('runSync', () => {
 			deferred: [],
 			errors: []
 		});
+	});
+
+	it('previews and updates only changed catalog descriptions by list ID', async () => {
+		world({
+			lists: [
+				{ id: 'L-Money', name: 'Money', description: 'Old text.', itemIds: [] },
+				{ id: 'L-Custom', name: 'Custom', description: 'Leave me.', itemIds: [] },
+				{ id: 'L-Empty', name: 'Empty', description: 'Keep this.', itemIds: [] },
+				{ id: 'L-Current', name: 'Current', description: 'Current text', itemIds: [] }
+			]
+		});
+		vi.mocked(fetchListTags).mockResolvedValue([
+			{ name: 'Money', description: 'Ways to earn or save money. ' },
+			{ name: 'Empty', description: '' },
+			{ name: 'Current', description: 'Current text.' }
+		]);
+		const preview = await runSync(env, memory(null), { trigger: 'test', dryRun: true });
+		expect(preview.planned).toMatchObject({ updateListDescriptions: ['Money'] });
+		expect(mutate).not.toHaveBeenCalled();
+		await runSync(env, memory(null), { trigger: 'test' });
+		expect(vi.mocked(mutate).mock.calls).toEqual([
+			[
+				'public',
+				[
+					{
+						kind: 'updateListDescription',
+						listId: 'L-Money',
+						description: 'Ways to earn or save money'
+					}
+				]
+			]
+		]);
 	});
 
 	it('dry run plans but never writes or saves', async () => {
@@ -174,7 +206,7 @@ describe('runSync', () => {
 		expect(lookupRepos).toHaveBeenCalledWith('gh', expect.any(Array));
 		const calls = vi.mocked(mutate).mock.calls;
 		expect(calls.filter(([token]) => token === 'public').flatMap(([, ops]) => ops)).toEqual([
-			{ kind: 'createList', name: 'Money', description: 'Ways to earn or save money.' },
+			{ kind: 'createList', name: 'Money', description: 'Ways to earn or save money' },
 			{ kind: 'star', repoId: 'R2' },
 			{ kind: 'setLists', repoId: 'R2', listIds: ['L-Money'] }
 		]);

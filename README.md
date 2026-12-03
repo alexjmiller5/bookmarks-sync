@@ -34,7 +34,10 @@ Architecture notes:
   affected repos stay unsettled while other repos sync normally.
 - **Tags are lists.** Every `bookmarks.tags` option except Github mirrors the
   GitHub list of the same name. A missing list is created (public, with the
-  tag's catalog description). A GitHub list with no matching tag option is
+  tag's catalog description). For existing matching lists, set the description
+  on the Soma tag option to update GitHub. Use a short description without a
+  final period. Sync strips final periods and leaves the GitHub description
+  alone when the catalog description is blank. A GitHub list with no matching tag option is
   kept on GitHub and flagged in the bookmark's `needs_review`; once the tag
   option exists, the next run syncs it and clears the flag. Lists are never
   deleted.
@@ -42,7 +45,8 @@ Architecture notes:
   their bookmark. A bookmark url that resolves to no repository is flagged
   in `needs_review` and skipped until the url is fixed.
 - **Limits per run:** at most `MAX_GITHUB_WRITES` (50) GitHub writes, so a
-  large backlog drains hourly; a run that would remove more than
+  large backlog drains hourly. Description updates use the remaining budget
+  after star and membership changes. A run that would remove more than
   `MAX_REMOVALS` (20) repos refuses to write anything unless called with
   `allow_removals=true`.
 - **Field mapping for new bookmarks**: `description` = repo description (no

@@ -23,7 +23,9 @@ status page; sync runs on a CF cron trigger + manual endpoint.
   list name. The Worker's hub token cannot change the catalog, so a new GitHub
   list needs its tag option added by an agent (`soma property set
 bookmarks.tags --options ...`, then `soma doc` for the soma-map) before it
-  syncs; until then the run flags affected bookmarks in `needs_review`.
+  syncs; until then the run flags affected bookmarks in `needs_review`. Soma
+  catalog descriptions control matching GitHub list descriptions. Empty
+  catalog descriptions leave existing text alone; trailing periods are stripped.
 - **Owned infrastructure:** the `bookmarks-sync` Worker and its cron, the
   Bookmarks Sync vault, and its CI service account. The deployment token is
   minted by `scripts/provision.py` with Workers Scripts Write on the deployment

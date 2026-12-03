@@ -30,6 +30,7 @@ export interface SyncSummary {
 		deleteBookmark: string[];
 		setLists: string[];
 		createLists: string[];
+		updateListDescriptions: string[];
 		tagUpdates: number;
 		reviews: number;
 	};
@@ -81,6 +82,12 @@ export async function runSync(
 			.flatMap((o) => (o.kind === 'setLists' ? o.lists : []))
 			.filter((n) => !listIds.has(n));
 
+	const descriptions = new Map(tags.map((t) => [t.name, t.description.trim().replace(/\.+$/, '')]));
+	const descriptionUpdates = lists.flatMap((list) => {
+		const description = descriptions.get(list.name);
+		return description && description !== list.description ? [{ list, description }] : [];
+	});
+
 	const summary: SyncSummary = {
 		trigger: opts.trigger,
 		dryRun,
@@ -93,6 +100,7 @@ export async function runSync(
 			deleteBookmark: names(plan.repos.filter((p) => p.rows.some((r) => r.op === 'delete'))),
 			setLists: names(plan.repos.filter((p) => has(p, 'setLists'))),
 			createLists: [...new Set(plan.repos.flatMap(wanted))],
+			updateListDescriptions: descriptionUpdates.map(({ list }) => list.name),
 			tagUpdates: plan.repos.flatMap((p) => p.rows).filter((r) => r.op === 'update' && r.tags)
 				.length,
 			reviews: plan.reviews.length
@@ -147,11 +155,14 @@ export async function runSync(
 		for (const n of need) newLists.add(n);
 	}
 	if (newLists.size) {
-		const describe = new Map(tags.map((t) => [t.name, t.description]));
 		const created = [...newLists];
 		const res = await mutate(
 			env.GITHUB_PUBLIC_TOKEN,
-			created.map((name) => ({ kind: 'createList', name, description: describe.get(name) ?? '' }))
+			created.map((name) => ({
+				kind: 'createList',
+				name,
+				description: descriptions.get(name) ?? ''
+			}))
 		);
 		summary.errors.push(...res.errors);
 		res.results.forEach((id, i) => typeof id === 'string' && listIds.set(created[i], id));
@@ -180,6 +191,24 @@ export async function runSync(
 		);
 		summary.errors.push(...res.errors);
 		res.results.forEach((r, i) => r === null && ok.set(owners[indices[i]], false));
+	}
+
+	// Membership and star operations take priority within the shared write budget.
+	const updates = descriptionUpdates.slice(0, budget);
+	if (updates.length) {
+		const res = await mutate(
+			env.GITHUB_PUBLIC_TOKEN,
+			updates.map(({ list, description }) => ({
+				kind: 'updateListDescription',
+				listId: list.id,
+				description
+			}))
+		);
+		summary.errors.push(...res.errors);
+		res.results.forEach((result, i) => {
+			if (result !== true)
+				summary.errors.push(`Description update not confirmed for ${updates[i].list.name}`);
+		});
 	}
 
 	// Advance the base only for repos whose every op landed; the rest re-plan next run.
