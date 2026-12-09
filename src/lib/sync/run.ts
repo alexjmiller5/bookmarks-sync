@@ -230,7 +230,8 @@ export async function runSync(
 		try {
 			const ping = await fetch(env.BOOKMARKS_SYNC_HEALTHCHECK_URL, {
 				method: 'POST',
-				redirect: 'error',
+				// Do not follow redirects. Older Workers reject the 'error' mode.
+				redirect: 'manual',
 				signal: AbortSignal.timeout(5000)
 			});
 			if (!ping.ok) console.warn('Bookmarks Sync heartbeat rejected', ping.status);

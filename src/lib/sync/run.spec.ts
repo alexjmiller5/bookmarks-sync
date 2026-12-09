@@ -300,7 +300,7 @@ describe('scheduled heartbeat', () => {
 			url,
 			expect.objectContaining({
 				method: 'POST',
-				redirect: 'error',
+				redirect: 'manual',
 				signal: expect.any(AbortSignal)
 			})
 		);
