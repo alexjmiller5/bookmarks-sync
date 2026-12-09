@@ -10,6 +10,7 @@ export const MAX_REMOVALS = 20;
 export interface SyncEnv extends HubEnv {
 	GITHUB_TOKEN: string;
 	GITHUB_PUBLIC_TOKEN: string;
+	BOOKMARKS_SYNC_HEALTHCHECK_URL?: string;
 }
 
 /** Where the base (last agreed state) lives: a Durable Object in the Worker. */
@@ -220,6 +221,23 @@ export async function runSync(
 		summary.applied++;
 	}
 	await state.save(next);
+	const complete =
+		summary.errors.length === 0 &&
+		rows.ok.every(Boolean) &&
+		summary.applied === plan.repos.length &&
+		updates.length === descriptionUpdates.length;
+	if (opts.trigger === 'cron' && complete && env.BOOKMARKS_SYNC_HEALTHCHECK_URL) {
+		try {
+			const ping = await fetch(env.BOOKMARKS_SYNC_HEALTHCHECK_URL, {
+				method: 'POST',
+				redirect: 'error',
+				signal: AbortSignal.timeout(5000)
+			});
+			if (!ping.ok) console.warn('Bookmarks Sync heartbeat rejected', ping.status);
+		} catch {
+			console.warn('Bookmarks Sync heartbeat delivery failed');
+		}
+	}
 	return finish();
 }
 

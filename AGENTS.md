@@ -33,8 +33,9 @@ bookmarks.tags --options ...`, then `soma doc` for the soma-map) before it
   tokens provide independent rotation but do not prevent access to sibling
   Workers. CI has no DNS, R2, D1, or Access administration permissions.
 - Runtime settings: `GITHUB_TOKEN`, `GITHUB_PUBLIC_TOKEN`, `SOMA_HUB_TOKEN`, `SOMA_HUB_URL`,
-  `SYNC_TOKEN` live in the owning project's ENV item (see `.env.tpl`; vault
-  `Bookmarks Sync`). CI delivers them as Worker secrets.
+  `SYNC_TOKEN`, and `BOOKMARKS_SYNC_HEALTHCHECK_URL` live in the owning project's
+  ENV item (see `.env.tpl`; vault `Bookmarks Sync`). CI delivers them as Worker
+  secrets.
 - **GitHub access:** both PATs are independently minted for this project.
   `GITHUB_TOKEN` is fine-grained: Starring read/write and Metadata read on
   owned repositories, for complete reads (including private stars) and
@@ -68,6 +69,13 @@ bookmarks.tags --options ...`, then `soma doc` for the soma-map) before it
   `Authorization: Bearer $SYNC_TOKEN` (`?dry_run=true`,
   `?allow_removals=true`); the shared secret is a stopgap until CF Access
   fronts the Worker.
+- **Heartbeat**: the Bookmarks Sync project's `hourly-bookmark-sync` check
+  follows the Worker's hourly UTC cron, with 30 minutes of grace and project
+  email alerts. The cron pings only after both sides have been read, all
+  planned writes have landed, and the Durable Object base has committed.
+  A verified no-change run also qualifies. Manual and dry runs never ping.
+  Errors or deferred writes leave the check waiting so missing-run alerting
+  covers incomplete runs.
 - **Custom Worker entry** (deviation from the template): the CF adapter
   writes its worker to the `main` of whatever wrangler config it reads and
   can't emit `scheduled()`, so the adapter reads `wrangler.build.jsonc`

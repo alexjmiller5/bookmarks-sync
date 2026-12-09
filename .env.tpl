@@ -8,3 +8,4 @@ GITHUB_PUBLIC_TOKEN=op://Bookmarks Sync/Bookmarks Sync ENV/GITHUB_PUBLIC_TOKEN
 SOMA_HUB_TOKEN=op://Bookmarks Sync/Bookmarks Sync ENV/SOMA_HUB_TOKEN
 SOMA_HUB_URL=op://Bookmarks Sync/Bookmarks Sync ENV/SOMA_HUB_URL
 SYNC_TOKEN=op://Bookmarks Sync/Bookmarks Sync ENV/SYNC_TOKEN
+BOOKMARKS_SYNC_HEALTHCHECK_URL=op://Bookmarks Sync/Bookmarks Sync ENV/BOOKMARKS_SYNC_HEALTHCHECK_URL

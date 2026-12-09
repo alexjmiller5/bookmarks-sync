@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { runSync, MAX_GITHUB_WRITES, MAX_REMOVALS, type StateStore } from './run';
 import { fetchStarredRepos, fetchLists, lookupRepos, mutate, type Mutation } from './github';
 import { fetchBookmarks, fetchListTags, writeRows } from './somadata';
@@ -73,6 +73,8 @@ beforeEach(() => {
 		errors: []
 	}));
 });
+
+afterEach(() => vi.unstubAllGlobals());
 
 describe('runSync', () => {
 	it('first run unions both sides and saves the agreed base', async () => {
@@ -269,5 +271,99 @@ describe('runSync', () => {
 		expect(parsed).toContainEqual(
 			expect.objectContaining({ event: 'sync_run', trigger: 'cron', errors: [] })
 		);
+	});
+});
+
+describe('scheduled heartbeat', () => {
+	const url = 'https://heartbeat.example.test/bookmarks-sync';
+	const monitored = { ...env, BOOKMARKS_SYNC_HEALTHCHECK_URL: url };
+
+	it('pings after both sides are confirmed and the no-change checkpoint is saved', async () => {
+		world({});
+		const state = memory(null);
+		let observed: { readCounts: number[]; saved: Base | undefined } | undefined;
+		const ping = vi.fn(async () => {
+			observed = {
+				readCounts: [fetchStarredRepos, fetchLists, fetchBookmarks, fetchListTags].map(
+					(read) => vi.mocked(read).mock.calls.length
+				),
+				saved: state.saved
+			};
+			return new Response('OK');
+		});
+		vi.stubGlobal('fetch', ping);
+
+		await runSync(monitored, state, { trigger: 'cron' });
+
+		expect(observed).toEqual({ readCounts: [1, 1, 1, 1], saved: { repos: {} } });
+		expect(ping).toHaveBeenCalledExactlyOnceWith(
+			url,
+			expect.objectContaining({
+				method: 'POST',
+				redirect: 'error',
+				signal: expect.any(AbortSignal)
+			})
+		);
+	});
+
+	it('leaves the check alone on manual, dry, and rejected checkpoint runs', async () => {
+		world({});
+		const ping = vi.fn();
+		vi.stubGlobal('fetch', ping);
+		const broken = memory(null);
+		broken.save = async () => {
+			throw new Error('checkpoint unavailable');
+		};
+
+		await runSync(monitored, memory(null), { trigger: 'manual' });
+		await runSync(monitored, memory(null), { trigger: 'cron', dryRun: true });
+		await expect(runSync(monitored, broken, { trigger: 'cron' })).rejects.toThrow(
+			'checkpoint unavailable'
+		);
+
+		expect(ping).not.toHaveBeenCalled();
+	});
+
+	it('leaves the check alone when a GitHub write is unconfirmed even without an error string', async () => {
+		world({ bookmarks: [mark(1)] });
+		vi.mocked(mutate).mockResolvedValue({ results: [null], errors: [] });
+		const ping = vi.fn();
+		vi.stubGlobal('fetch', ping);
+		const state = memory(null);
+
+		const summary = await runSync(monitored, state, { trigger: 'cron' });
+
+		expect(summary.applied).toBe(0);
+		expect(state.saved).toEqual({ repos: {} });
+		expect(ping).not.toHaveBeenCalled();
+	});
+
+	it('leaves the check alone when a list description is deferred by the write budget', async () => {
+		world({
+			bookmarks: Array.from({ length: MAX_GITHUB_WRITES }, (_, i) => mark(i + 1)),
+			lists: [{ id: 'L-Money', name: 'Money', description: 'Old description', itemIds: [] }]
+		});
+		const ping = vi.fn();
+		vi.stubGlobal('fetch', ping);
+
+		const summary = await runSync(monitored, memory(null), { trigger: 'cron' });
+
+		expect(summary.applied).toBe(MAX_GITHUB_WRITES);
+		expect(summary.planned.updateListDescriptions).toEqual(['Money']);
+		expect(ping).not.toHaveBeenCalled();
+	});
+
+	it('returns the original summary if the monitoring request fails', async () => {
+		world({ stars: [repo(1)] });
+		const ping = vi.fn().mockRejectedValue(new Error('connection closed'));
+		vi.stubGlobal('fetch', ping);
+		const state = memory(null);
+
+		const summary = await runSync(monitored, state, { trigger: 'cron' });
+
+		expect(summary).toMatchObject({ applied: 1, errors: [] });
+		expect(state.saved?.repos.R1).toBeDefined();
+		expect(ping).toHaveBeenCalledOnce();
+		expect(writeRows).toHaveBeenCalledOnce();
 	});
 });

@@ -9,6 +9,7 @@ declare global {
 		SOMA_HUB_TOKEN: string;
 		SOMA_HUB_URL: string;
 		SYNC_TOKEN: string;
+		BOOKMARKS_SYNC_HEALTHCHECK_URL?: string;
 	}
 
 	namespace App {
