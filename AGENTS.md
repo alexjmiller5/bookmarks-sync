@@ -70,8 +70,8 @@ bookmarks.tags --options ...`, then `soma doc` for the soma-map) before it
   `?allow_removals=true`); the shared secret is a stopgap until CF Access
   fronts the Worker.
 - **Heartbeat**: the Bookmarks Sync project's `hourly-bookmark-sync` check
-  follows the Worker's hourly UTC cron, with 30 minutes of grace and project
-  email alerts. The cron pings only after both sides have been read, all
+  follows the Worker's hourly UTC cron, with 75 minutes of grace and project
+  email alerts. One missed hourly run can recover before an alert. The cron pings only after both sides have been read, all
   planned writes have landed, and the Durable Object base has committed.
   A verified no-change run also qualifies. Manual and dry runs never ping.
   Errors or deferred writes leave the check waiting so missing-run alerting

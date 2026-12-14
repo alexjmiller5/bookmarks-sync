@@ -75,6 +75,9 @@ export interface GithubList {
 	itemIds: string[];
 }
 
+// Each list includes up to 100 items. Smaller outer pages keep nested queries within GitHub's processing time.
+const LIST_PAGE_SIZE = 10;
+
 /** Every list of the authenticated user with the ids of all its repositories. */
 export async function fetchLists(token: string): Promise<GithubList[]> {
 	const lists: GithubList[] = [];
@@ -91,7 +94,7 @@ export async function fetchLists(token: string): Promise<GithubList[]> {
 			};
 		} = await query(
 			token,
-			`query($after: String) { viewer { lists(first: 100, after: $after) { pageInfo { hasNextPage endCursor } nodes { id name description ${ITEMS.replace('after: $after', 'after: null')} } } } }`,
+			`query($after: String) { viewer { lists(first: ${LIST_PAGE_SIZE}, after: $after) { pageInfo { hasNextPage endCursor } nodes { id name description ${ITEMS.replace('after: $after', 'after: null')} } } } }`,
 			after ? { after } : {}
 		);
 		for (const list of data.viewer.lists.nodes) {

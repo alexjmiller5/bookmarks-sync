@@ -104,6 +104,8 @@ describe('fetchLists', () => {
 			{ id: 'L2', name: 'Empty', description: null, itemIds: [] }
 		]);
 		expect(fetchMock.mock.calls[0][0]).toBe('https://api.github.com/graphql');
+		expect(sent(fetchMock).query).toContain('lists(first: 10, after: $after)');
+		expect(sent(fetchMock, 2).query).toContain('lists(first: 10, after: $after)');
 		expect(sent(fetchMock, 1).variables).toEqual({ id: 'L1', after: 'c1' });
 		expect(sent(fetchMock, 2).variables).toEqual({ after: 'l1' });
 	});
