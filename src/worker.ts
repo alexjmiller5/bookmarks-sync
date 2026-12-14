@@ -28,6 +28,11 @@ const app = sveltekit as ExportedHandler<Env>;
 export default {
 	...app,
 	scheduled(controller, env, ctx) {
-		ctx.waitUntil(runSync(env, syncState(env.SYNC_STATE), { trigger: 'cron' }));
+		ctx.waitUntil(
+			runSync(env, syncState(env.SYNC_STATE), {
+				trigger: 'cron',
+				scheduledTime: controller.scheduledTime
+			})
+		);
 	}
 } satisfies ExportedHandler<Env>;

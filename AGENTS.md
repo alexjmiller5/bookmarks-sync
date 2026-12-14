@@ -75,7 +75,9 @@ bookmarks.tags --options ...`, then `soma doc` for the soma-map) before it
   planned writes have landed, and the Durable Object base has committed.
   A verified no-change run also qualifies. Manual and dry runs never ping.
   Errors or deferred writes leave the check waiting so missing-run alerting
-  covers incomplete runs.
+  covers incomplete runs. Workers Logs retain the scheduled time, failure stage,
+  and outcome counts. Heartbeat delivery failures have their own event. The
+  sync API supplies detailed results to authorized callers.
 - **Custom Worker entry** (deviation from the template): the CF adapter
   writes its worker to the `main` of whatever wrangler config it reads and
   can't emit `scheduled()`, so the adapter reads `wrangler.build.jsonc`

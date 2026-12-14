@@ -269,7 +269,7 @@ describe('runSync', () => {
 		await runSync(env, memory(null), { trigger: 'cron' });
 		const parsed = vi.mocked(console.log).mock.calls.map((c) => JSON.parse(c[0] as string));
 		expect(parsed).toContainEqual(
-			expect.objectContaining({ event: 'sync_run', trigger: 'cron', errors: [] })
+			expect.objectContaining({ event: 'sync_run', trigger: 'cron', errors: 0, complete: true })
 		);
 	});
 });
@@ -365,5 +365,24 @@ describe('scheduled heartbeat', () => {
 		expect(state.saved?.repos.R1).toBeDefined();
 		expect(ping).toHaveBeenCalledOnce();
 		expect(writeRows).toHaveBeenCalledOnce();
+	});
+});
+
+describe('cron diagnostics', () => {
+	it('records the failing dependency and scheduled run without copying provider data', async () => {
+		world({});
+		const scheduledTime = 1797224400000;
+		const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const failure = new Error('private provider detail');
+		vi.mocked(fetchLists).mockRejectedValueOnce(failure);
+		await expect(runSync(env, memory(null), { trigger: 'cron', scheduledTime })).rejects.toBe(
+			failure
+		);
+		expect(error).toHaveBeenCalledWith({
+			event: 'bookmark_sync_failed',
+			scheduledTime,
+			stage: 'read_github_lists'
+		});
+		error.mockRestore();
 	});
 });

@@ -15,6 +15,7 @@
 		"binding": "ASSETS",
 		"directory": ".svelte-kit/cloudflare"
 	},
+	"observability": { "enabled": true },
 	"workers_dev": true,
 	"preview_urls": true
 }

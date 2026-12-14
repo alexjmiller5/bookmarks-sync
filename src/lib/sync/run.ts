@@ -46,19 +46,31 @@ const names = (ps: RepoPlan[]) => ps.map((p) => p.fullName);
 export async function runSync(
 	env: SyncEnv,
 	state: StateStore,
-	opts: { trigger: string; dryRun?: boolean; allowRemovals?: boolean }
+	opts: { trigger: string; dryRun?: boolean; allowRemovals?: boolean; scheduledTime?: number }
 ): Promise<SyncSummary> {
+	const atStage = <T>(stage: string, operation: Promise<T>): Promise<T> =>
+		operation.catch((error: unknown) => {
+			if (opts.trigger === 'cron') {
+				console.error({ event: 'bookmark_sync_failed', scheduledTime: opts.scheduledTime, stage });
+			}
+			throw error;
+		});
+	const writeGitHub = (token: string, operations: Mutation[]) =>
+		atStage('write_github', mutate(token, operations));
 	if (!env.GITHUB_TOKEN || !env.GITHUB_PUBLIC_TOKEN)
 		throw new Error('Both GITHUB_TOKEN and GITHUB_PUBLIC_TOKEN are required');
 	const dryRun = opts.dryRun ?? false;
-	const base = (await state.load()) ?? { repos: {} };
+	const base = (await atStage('load_checkpoint', state.load())) ?? { repos: {} };
 	const [stars, lists, bookmarks, tags] = await Promise.all([
-		fetchStarredRepos(env.GITHUB_TOKEN),
-		fetchLists(env.GITHUB_TOKEN),
-		fetchBookmarks(env),
-		fetchListTags(env)
+		atStage('read_github_stars', fetchStarredRepos(env.GITHUB_TOKEN)),
+		atStage('read_github_lists', fetchLists(env.GITHUB_TOKEN)),
+		atStage('read_soma_bookmarks', fetchBookmarks(env)),
+		atStage('read_soma_tags', fetchListTags(env))
 	]);
-	const lookups = await lookupRepos(env.GITHUB_TOKEN, keysToLookup(base, stars, bookmarks));
+	const lookups = await atStage(
+		'lookup_github_repositories',
+		lookupRepos(env.GITHUB_TOKEN, keysToLookup(base, stars, bookmarks))
+	);
 	const membership: Record<string, string[]> = {};
 	for (const l of lists) for (const id of l.itemIds) (membership[id] ??= []).push(l.name);
 	const plan = planSync({
@@ -113,8 +125,19 @@ export async function runSync(
 				`${p.fullName}: private repository list writes are unsupported by the configured tokens`
 		)
 	};
-	const finish = () => {
-		console.log(JSON.stringify({ event: 'sync_run', at: new Date().toISOString(), ...summary }));
+	const finish = (complete?: boolean) => {
+		console.log(
+			JSON.stringify({
+				event: 'sync_run',
+				scheduledTime: opts.scheduledTime,
+				trigger: summary.trigger,
+				dryRun,
+				applied: summary.applied,
+				deferred: summary.deferred.length,
+				errors: summary.errors.length,
+				complete
+			})
+		);
 		return summary;
 	};
 
@@ -123,12 +146,15 @@ export async function runSync(
 		summary.errors.push(
 			`refusing to remove ${removals.length} repos in one run (limit ${MAX_REMOVALS}); rerun with allow_removals=true if intended`
 		);
-		return finish();
+		return finish(false);
 	}
 	if (dryRun) return finish();
 
 	// soma writes are cheap and uncapped
-	const rows = await writeRows(env, [...plan.reviews, ...plan.repos.flatMap((p) => p.rows)]);
+	const rows = await atStage(
+		'write_soma_bookmarks',
+		writeRows(env, [...plan.reviews, ...plan.repos.flatMap((p) => p.rows)])
+	);
 	summary.errors.push(...rows.errors);
 	const ok = new Map<string, boolean>();
 	let at = plan.reviews.length;
@@ -157,7 +183,7 @@ export async function runSync(
 	}
 	if (newLists.size) {
 		const created = [...newLists];
-		const res = await mutate(
+		const res = await writeGitHub(
 			env.GITHUB_PUBLIC_TOKEN,
 			created.map((name) => ({
 				kind: 'createList',
@@ -186,7 +212,7 @@ export async function runSync(
 	}
 	for (const token of new Set(tokens)) {
 		const indices = ops.map((_, i) => i).filter((i) => tokens[i] === token);
-		const res = await mutate(
+		const res = await writeGitHub(
 			token,
 			indices.map((i) => ops[i])
 		);
@@ -197,7 +223,7 @@ export async function runSync(
 	// Membership and star operations take priority within the shared write budget.
 	const updates = descriptionUpdates.slice(0, budget);
 	if (updates.length) {
-		const res = await mutate(
+		const res = await writeGitHub(
 			env.GITHUB_PUBLIC_TOKEN,
 			updates.map(({ list, description }) => ({
 				kind: 'updateListDescription',
@@ -220,7 +246,7 @@ export async function runSync(
 		else delete next.repos[p.id];
 		summary.applied++;
 	}
-	await state.save(next);
+	await atStage('save_checkpoint', state.save(next));
 	const complete =
 		summary.errors.length === 0 &&
 		rows.ok.every(Boolean) &&
@@ -234,12 +260,20 @@ export async function runSync(
 				redirect: 'manual',
 				signal: AbortSignal.timeout(5000)
 			});
-			if (!ping.ok) console.warn('Bookmarks Sync heartbeat rejected', ping.status);
+			if (!ping.ok)
+				console.warn({
+					event: 'bookmark_sync_heartbeat_rejected',
+					scheduledTime: opts.scheduledTime,
+					status: ping.status
+				});
 		} catch {
-			console.warn('Bookmarks Sync heartbeat delivery failed');
+			console.warn({
+				event: 'bookmark_sync_heartbeat_delivery_failed',
+				scheduledTime: opts.scheduledTime
+			});
 		}
 	}
-	return finish();
+	return finish(complete);
 }
 
 /** The Worker's StateStore: the single `github` instance of the SyncState Durable Object. */
