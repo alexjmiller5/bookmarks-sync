@@ -11,7 +11,6 @@ import os
 import secrets
 import subprocess
 import sys
-from uuid import uuid4
 
 import httpx
 
@@ -46,17 +45,24 @@ def account_id(c: httpx.Client) -> str:
 
 
 def mint_deploy_token() -> str:
-    """Dedicated credential; Workers Scripts Write is account-wide in Cloudflare."""
     with client() as c:
-        groups = c.get("/user/tokens/permission_groups").raise_for_status().json()["result"]
+        account = account_id(c)
+        base = f"/accounts/{account}"
+        scripts = c.get(base + "/workers/scripts").raise_for_status().json()["result"]
+        names = {NAME}
+        workers = {f"com.cloudflare.edge.worker.script.{w['tag']}": "*" for w in scripts if w["id"] in names and w.get("tag")}
+        if len(workers) != len(names):
+            raise RuntimeError("Create the project Worker with operator credentials before minting CI access")
+        groups = c.get(base + "/tokens/permission_groups").raise_for_status().json()["result"]
         ids = {g["name"]: g["id"] for g in groups}
+        resource = f"com.cloudflare.api.account.{account}"
         policies = [{
             "effect": "allow",
-            "resources": {f"com.cloudflare.api.account.{account_id(c)}": "*"},
-            "permission_groups": [{"id": ids["Workers Scripts Write"]}],
+            "resources": {resource: workers},
+            "permission_groups": [{"id": ids["Individual Workers Editor"]}],
         }]
-        result = c.post("/user/tokens", json={
-            "name": f"{NAME}-deploy-{uuid4().hex[:8]}",
+        result = c.post(base + "/tokens", json={
+            "name": f"{NAME}-deploy",
             "policies": policies,
         }).raise_for_status().json()
         if not result.get("success"):

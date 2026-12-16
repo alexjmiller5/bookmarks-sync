@@ -28,10 +28,8 @@ bookmarks.tags --options ...`, then `soma doc` for the soma-map) before it
   catalog descriptions leave existing text alone; trailing periods are stripped.
 - **Owned infrastructure:** the `bookmarks-sync` Worker and its cron, the
   Bookmarks Sync vault, and its CI service account. The deployment token is
-  minted by `scripts/provision.py` with Workers Scripts Write on the deployment
-  account. Cloudflare enforces that permission at account scope, so separate
-  tokens provide independent rotation but do not prevent access to sibling
-  Workers. CI has no DNS, R2, D1, or Access administration permissions.
+  minted by `scripts/provision.py` as an account token with Individual
+  Workers Editor on `bookmarks-sync` alone. CI has no DNS, R2, D1, or Access administration permissions.
 - Runtime settings: `GITHUB_TOKEN`, `GITHUB_PUBLIC_TOKEN`, `SOMA_HUB_TOKEN`, `SOMA_HUB_URL`,
   `SYNC_TOKEN`, and `BOOKMARKS_SYNC_HEALTHCHECK_URL` live in the owning project's
   ENV item (see `.env.tpl`; vault `Bookmarks Sync`). CI delivers them as Worker
