@@ -135,6 +135,7 @@ export async function runSync(
 				applied: summary.applied,
 				deferred: summary.deferred.length,
 				errors: summary.errors.length,
+				errorDetails: summary.errors.slice(0, 20),
 				complete
 			})
 		);
@@ -157,6 +158,8 @@ export async function runSync(
 	);
 	summary.errors.push(...rows.errors);
 	const ok = new Map<string, boolean>();
+	const waiting = new Set<string>(); // repos whose list GitHub refused to create
+	const refusedLists = new Set<string>();
 	let at = plan.reviews.length;
 	for (const p of plan.repos) {
 		ok.set(p.id, rows.ok.slice(at, at + p.rows.length).every(Boolean));
@@ -192,6 +195,9 @@ export async function runSync(
 			}))
 		);
 		summary.errors.push(...res.errors);
+		// GitHub refusing one list is reported and retried hourly, not a failed run.
+		for (const name of created)
+			if (res.errors.some((e) => e.startsWith(`createList ${name}: `))) refusedLists.add(name);
 		res.results.forEach((id, i) => typeof id === 'string' && listIds.set(created[i], id));
 	}
 	const ops: Mutation[] = [];
@@ -203,7 +209,8 @@ export async function runSync(
 			else if (o.lists.every((n) => listIds.has(n)))
 				ops.push({ kind: 'setLists', repoId: p.id, listIds: o.lists.map((n) => listIds.get(n)!) });
 			else {
-				ok.set(p.id, false); // its list could not be created
+				if (o.lists.every((n) => listIds.has(n) || refusedLists.has(n))) waiting.add(p.id);
+				else ok.set(p.id, false);
 				continue;
 			}
 			owners.push(p.id);
@@ -241,16 +248,16 @@ export async function runSync(
 	// Advance the base only for repos whose every op landed; the rest re-plan next run.
 	const next: Base = { repos: { ...base.repos } };
 	for (const p of plan.repos) {
-		if (!ok.get(p.id)) continue;
+		if (!ok.get(p.id) || waiting.has(p.id)) continue;
 		if (p.target) next.repos[p.id] = p.target;
 		else delete next.repos[p.id];
 		summary.applied++;
 	}
 	await atStage('save_checkpoint', state.save(next));
 	const complete =
-		summary.errors.length === 0 &&
+		summary.errors.length === refusedLists.size &&
 		rows.ok.every(Boolean) &&
-		summary.applied === plan.repos.length &&
+		plan.repos.every((p) => ok.get(p.id)) &&
 		updates.length === descriptionUpdates.length;
 	if (opts.trigger === 'cron' && complete && env.BOOKMARKS_SYNC_HEALTHCHECK_URL) {
 		try {

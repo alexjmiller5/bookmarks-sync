@@ -338,6 +338,52 @@ describe('scheduled heartbeat', () => {
 		expect(ping).not.toHaveBeenCalled();
 	});
 
+	it('pings and logs the reason when GitHub only refuses to create a list, and retries that repo', async () => {
+		world({ bookmarks: [mark(1, ['Money'])] });
+		const refusal = 'createList Money: too many lists';
+		vi.mocked(mutate).mockImplementation(async (_t, ops: Mutation[]) =>
+			ops[0].kind === 'createList'
+				? { results: [null], errors: [refusal] }
+				: { results: ops.map(() => true), errors: [] }
+		);
+		const ping = vi.fn(async () => new Response('OK'));
+		vi.stubGlobal('fetch', ping);
+		const state = memory(null);
+
+		const summary = await runSync(monitored, state, { trigger: 'cron' });
+
+		expect(ping).toHaveBeenCalledOnce();
+		expect(state.saved).toEqual({ repos: {} });
+		expect(summary.applied).toBe(0);
+		const logs = vi.mocked(console.log).mock.calls.map((c) => JSON.parse(c[0] as string));
+		expect(logs).toContainEqual(
+			expect.objectContaining({ event: 'sync_run', errors: 1, errorDetails: [refusal] })
+		);
+	});
+
+	it.each([
+		[
+			'the whole list request fails',
+			{ results: [null], errors: ['GitHub GraphQL 401: denied'] },
+			true
+		],
+		['a list is missing without a reason', { results: [null], errors: [] }, true],
+		['another write also fails', { results: [null], errors: ['createList Money: no'] }, false]
+	])('leaves the check alone when %s', async (_name, list, starred) => {
+		world({ bookmarks: [mark(1, ['Money'])] });
+		vi.mocked(mutate).mockImplementation(async (_t, ops: Mutation[]) =>
+			ops[0].kind === 'createList'
+				? list
+				: { results: ops.map(() => (starred ? true : null)), errors: [] }
+		);
+		const ping = vi.fn();
+		vi.stubGlobal('fetch', ping);
+
+		await runSync(monitored, memory(null), { trigger: 'cron' });
+
+		expect(ping).not.toHaveBeenCalled();
+	});
+
 	it('leaves the check alone when a list description is deferred by the write budget', async () => {
 		world({
 			bookmarks: Array.from({ length: MAX_GITHUB_WRITES }, (_, i) => mark(i + 1)),
