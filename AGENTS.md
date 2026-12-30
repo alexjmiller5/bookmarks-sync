@@ -21,7 +21,7 @@ status page; sync runs on a CF cron trigger + manual endpoint.
   a plan and advances the base only for repos whose every write landed.
 - **Vocabulary**: every `bookmarks.tags` option except Github is a GitHub
   list name. The Worker's hub token cannot change the catalog, so a new GitHub
-  list needs its tag option added by an agent (`soma property set
+  list needs its tag option added by an agent (`soma column set
 bookmarks.tags --options ...`, then `soma doc` for the soma-map) before it
   syncs; until then the run flags affected bookmarks in `needs_review`. Soma
   catalog descriptions control matching GitHub list descriptions. Empty
