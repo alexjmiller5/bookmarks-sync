@@ -3,13 +3,14 @@
  * adapter build output to add a `scheduled()` handler, which the adapter
  * cannot emit, and exports the SyncState Durable Object. The adapter is
  * pointed at wrangler.build.jsonc (see vite.config.ts) so it writes to
- * .svelte-kit/cloudflare/_worker.js instead of overwriting this file.
+ * .svelte-kit/cloudflare/worker/index.js, and the build script drops the
+ * adapter's deploy redirect so wrangler uses wrangler.jsonc.
  * `vite build` must run before wrangler bundles/deploys this (justfile
  * `deploy` already does).
  */
 import { DurableObject } from 'cloudflare:workers';
 // @ts-ignore build artifact — exists after `bun run build`
-import sveltekit from '../.svelte-kit/cloudflare/_worker.js';
+import sveltekit from '../.svelte-kit/cloudflare/worker/index.js';
 import { runSync, syncState } from './lib/sync/run';
 import type { Base } from './lib/sync/plan';
 
@@ -23,7 +24,7 @@ export class SyncState extends DurableObject {
 	}
 }
 
-const app = sveltekit as ExportedHandler<Env>;
+const app = sveltekit as ExportedHandler<Cloudflare.Env>;
 
 export default {
 	...app,
@@ -35,4 +36,4 @@ export default {
 			})
 		);
 	}
-} satisfies ExportedHandler<Env>;
+} satisfies ExportedHandler<Cloudflare.Env>;

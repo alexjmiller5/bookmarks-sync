@@ -13,7 +13,7 @@
 	"migrations": [{ "tag": "v1", "new_sqlite_classes": ["SyncState"] }],
 	"assets": {
 		"binding": "ASSETS",
-		"directory": ".svelte-kit/cloudflare"
+		"directory": ".svelte-kit/cloudflare/client"
 	},
 	"observability": { "enabled": true },
 	"workers_dev": true,

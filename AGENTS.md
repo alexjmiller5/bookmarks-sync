@@ -79,14 +79,16 @@ bookmarks.tags --options ...`, then `soma doc` for the soma-map) before it
   first 20 error messages (`errorDetails`). Heartbeat delivery failures have their own event. The
   sync API supplies detailed results to authorized callers.
 - **Custom Worker entry** (deviation from the template): the CF adapter
-  writes its worker to the `main` of whatever wrangler config it reads and
-  can't emit `scheduled()`, so the adapter reads `wrangler.build.jsonc`
+  can't emit `scheduled()`, so it reads `wrangler.build.jsonc`
   (set in vite.config.ts) while the real `wrangler.jsonc` `main` is
   `src/worker.ts`, which wraps the build output and adds the cron handler.
+  The adapter also points wrangler at its own output
+  through `.wrangler/deploy/config.json`, which would deploy without the cron and Durable Object;
+  `bun run build` removes that file, so always build with it, not bare `vite build`.
   Keep the two configs' `name`/`compatibility_date` in sync. Consequences:
   `checkJs` is off in tsconfig.json (svelte-check would otherwise type-check
   the generated bundle via the worker-configuration.d.ts `mainModule` import),
-  and `vite build` must precede any wrangler deploy/dry-run.
+  and `bun run build` must precede any wrangler deploy/dry-run.
 
 ## Architecture rules
 
@@ -94,11 +96,16 @@ bookmarks.tags --options ...`, then `soma doc` for the soma-map) before it
   server routes (`+page.server.ts`, `src/routes/api/*/+server.ts`) — it all
   compiles into the one Worker. Do not create a separate backend for form
   handling, D1 reads, or thin API glue.
+- **Bindings and `waitUntil` come from `cloudflare:workers`**, re-exported by
+  `src/lib/server/bindings.ts` so specs can mock that module (`vi.mock` cannot
+  intercept `cloudflare:workers` itself). `event.platform` does not exist.
+- **SvelteKit 3 with `@sveltejs/adapter-cloudflare` 9. Don't raise the adapter
+  to 10**: it replaces `wrangler.jsonc` with `cloudflare.config.ts`.
 - Heavier Python work (AI pipelines, scraping, long jobs) does NOT belong
   here — that's Modal or the mac mini (see the `infra` skill).
 - Bindings (D1, R2, KV, cron triggers) are declared in `wrangler.jsonc` —
-  that file IS the IaC. Access them via `platform.env` (typed in
-  `worker-configuration.d.ts`; regenerate with `bun run gen`).
+  that file IS the IaC. They are typed in
+  `worker-configuration.d.ts`; regenerate with `bun run gen`.
 - Scheduled work attached to this site → [`triggers.crons`](https://developers.cloudflare.com/workers/configuration/cron-triggers/)
   in wrangler.jsonc (free) — though Modal cron is the house default for
   standalone jobs.

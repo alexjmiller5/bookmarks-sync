@@ -1,16 +1,20 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { POST } from './+server';
-import { runSync, syncState } from '$lib/sync/run';
+import { runSync, syncState } from '#lib/sync/run.ts';
 
-vi.mock('$lib/sync/run', () => ({ runSync: vi.fn(), syncState: vi.fn(() => 'state') }));
+const bindings = vi.hoisted(() => ({}) as Record<string, unknown>);
+vi.mock('#lib/server/bindings.ts', () => ({ env: bindings }));
+vi.mock('#lib/sync/run.ts', () => ({ runSync: vi.fn(), syncState: vi.fn(() => 'state') }));
 
 function event(opts: { token?: string; env?: Record<string, unknown>; url?: string }) {
 	const headers = new Headers(opts.token ? { authorization: `Bearer ${opts.token}` } : {});
+	for (const key of Object.keys(bindings)) delete bindings[key];
+	Object.assign(
+		bindings,
+		opts.env ?? { SYNC_TOKEN: 'sekrit', GITHUB_TOKEN: 'gh', SYNC_STATE: 'ns' }
+	);
 	return {
-		request: new Request(opts.url ?? 'https://x.test/api/sync', { method: 'POST', headers }),
-		platform: {
-			env: opts.env ?? { SYNC_TOKEN: 'sekrit', GITHUB_TOKEN: 'gh', SYNC_STATE: 'ns' }
-		}
+		request: new Request(opts.url ?? 'https://x.test/api/sync', { method: 'POST', headers })
 		// ponytail: cast — the real RequestEvent carries far more than the handler reads
 	} as unknown as Parameters<typeof POST>[0];
 }

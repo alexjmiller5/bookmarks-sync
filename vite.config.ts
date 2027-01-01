@@ -12,8 +12,7 @@ export default defineConfig({
 				runes: ({ filename }) =>
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 			},
-			// config: keep the adapter writing to .svelte-kit/cloudflare/_worker.js;
-			// wrangler.jsonc's real `main` (src/worker.ts) wraps it to add scheduled()
+			// wrangler.jsonc's `main` (src/worker.ts) wraps the adapter output to add scheduled()
 			adapter: adapter({ config: 'wrangler.build.jsonc' })
 		})
 	],

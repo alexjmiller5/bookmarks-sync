@@ -1,5 +1,6 @@
-import { error, json } from '@sveltejs/kit';
-import { runSync, syncState } from '$lib/sync/run';
+import { env } from '#lib/server/bindings.ts';
+import { error } from '@sveltejs/kit';
+import { runSync, syncState } from '#lib/sync/run.ts';
 import type { RequestHandler } from './$types';
 
 /** Constant-time-ish equality that works in both workerd and node (tests):
@@ -19,15 +20,14 @@ async function tokenMatches(presented: string, expected: string): Promise<boolea
 
 // Manual sync trigger. Shared-secret auth (SYNC_TOKEN Worker secret) until
 // CF Access fronts this Worker — see README.
-export const POST: RequestHandler = async ({ request, platform }) => {
-	const env = platform?.env;
-	if (!env?.SYNC_TOKEN) error(500, 'SYNC_TOKEN is not configured');
+export const POST: RequestHandler = async ({ request }) => {
+	if (!env.SYNC_TOKEN) error(500, 'SYNC_TOKEN is not configured');
 
 	const presented = request.headers.get('authorization')?.replace(/^Bearer /, '') ?? '';
 	if (!(await tokenMatches(presented, env.SYNC_TOKEN))) error(401, 'unauthorized');
 
 	const params = new URL(request.url).searchParams;
-	return json(
+	return Response.json(
 		await runSync(env, syncState(env.SYNC_STATE), {
 			trigger: 'manual',
 			dryRun: params.get('dry_run') === 'true',

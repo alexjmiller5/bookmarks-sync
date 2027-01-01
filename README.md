@@ -95,11 +95,12 @@ wrangler.build.jsonc    adapter-only build config (do not deploy with it)
 justfile          dev / test / check / fmt / build / logs / sync-secrets / deploy
 ```
 
-The SvelteKit Cloudflare adapter writes its worker to the `main` of whatever
-wrangler config it reads and cannot emit a `scheduled()` handler, so the
+The SvelteKit Cloudflare adapter cannot emit a `scheduled()` handler, so the
 adapter is pointed at `wrangler.build.jsonc` (via `vite.config.ts`) and the
 real `wrangler.jsonc` `main` is `src/worker.ts`, which wraps the build output
-and adds the cron handler.
+and adds the cron handler. `bun run build` also removes the adapter's
+`.wrangler/deploy/config.json`, which would make wrangler deploy the adapter's
+bare Worker.
 
 ## Commands
 
